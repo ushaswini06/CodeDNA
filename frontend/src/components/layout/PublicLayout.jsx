@@ -1,8 +1,17 @@
-import { Outlet } from 'react-router-dom'
+import { Outlet, useNavigate } from 'react-router-dom'
+import { useAuth } from '../../context/AuthContext'
 import Button from '../ui/Button'
 import Logo from '../ui/Logo'
 
 function PublicLayout() {
+  const { isAuthenticated, logout } = useAuth()
+  const navigate = useNavigate()
+
+  async function handleSignOut() {
+    await logout()
+    navigate('/login', { replace: true })
+  }
+
   return (
     <div className="flex min-h-screen flex-col bg-bg-base text-text-primary">
       <header className="sticky top-0 z-20 border-b border-border bg-bg-base/85 backdrop-blur-md">
@@ -25,12 +34,25 @@ function PublicLayout() {
           </nav>
 
           <div className="flex items-center gap-2">
-            <Button to="/login" variant="outline" size="sm">
-              Sign In
-            </Button>
-            <Button to="/register" variant="primary" size="sm">
-              Get Started
-            </Button>
+            {isAuthenticated ? (
+              <>
+                <Button to="/dashboard" variant="primary" size="sm">
+                  Dashboard
+                </Button>
+                <Button onClick={handleSignOut} variant="outline" size="sm">
+                  Sign Out
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button to="/login" variant="outline" size="sm">
+                  Sign In
+                </Button>
+                <Button to="/register" variant="primary" size="sm">
+                  Get Started
+                </Button>
+              </>
+            )}
           </div>
         </div>
       </header>
@@ -42,7 +64,7 @@ function PublicLayout() {
       <footer className="border-t border-border bg-surface/50">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 px-4 py-5 text-xs text-text-muted sm:flex-row sm:px-6 lg:px-8">
           <p>CodeDNA — AI-Powered Adaptive Coding Interview Platform</p>
-          <p className="font-mono">Phase 1 · Frontend Shell Preview</p>
+          <p className="font-mono">Phase 2 · Live API Integration</p>
         </div>
       </footer>
     </div>

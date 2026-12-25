@@ -1,4 +1,5 @@
 import { Route, Routes } from 'react-router-dom'
+import ProtectedRoute from './components/auth/ProtectedRoute'
 import AppShell from './components/layout/AppShell'
 import PublicLayout from './components/layout/PublicLayout'
 import DashboardPage from './pages/DashboardPage'
@@ -19,11 +20,13 @@ function App() {
         <Route path="/register" element={<RegisterPage />} />
       </Route>
 
-      {/* Main app pages inside responsive Sidebar + TopBar shell */}
-      <Route element={<AppShell />}>
-        <Route path="/dashboard" element={<DashboardPage />} />
-        <Route path="/practice" element={<PracticePage />} />
-        <Route path="/workspace/:questionId" element={<WorkspacePage />} />
+      {/* Protected app pages inside responsive Sidebar + TopBar shell */}
+      <Route element={<ProtectedRoute />}>
+        <Route element={<AppShell />}>
+          <Route path="/dashboard" element={<DashboardPage />} />
+          <Route path="/practice" element={<PracticePage />} />
+          <Route path="/workspace/:questionId" element={<WorkspacePage />} />
+        </Route>
       </Route>
 
       {/* Fallback route */}
