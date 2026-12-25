@@ -9,7 +9,27 @@ WORKDIR /build
 
 COPY pom.xml ./
 COPY src ./src
-RUN mvn clean package -DskipTests -B
+
+# Throttle concurrent Maven Central downloads and retry transient HTTP 429s with exponential backoff
+RUN set -eu; \
+    attempt=1; \
+    max_attempts=4; \
+    delay=15; \
+    while :; do \
+      if mvn clean package -DskipTests -B \
+          -Dmaven.artifact.threads=2 \
+          -Daether.connector.http.retryHandler.count=5; then \
+        break; \
+      fi; \
+      if [ "$attempt" -ge "$max_attempts" ]; then \
+        echo "Maven build failed after $max_attempts attempts." >&2; \
+        exit 1; \
+      fi; \
+      echo "Maven build attempt $attempt failed (possible HTTP 429); retrying in ${delay}s..."; \
+      sleep "$delay"; \
+      attempt=$((attempt + 1)); \
+      delay=$((delay * 2)); \
+    done
 
 FROM eclipse-temurin:21-jre-alpine AS runtime
 WORKDIR /app
