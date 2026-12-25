@@ -11,23 +11,20 @@ COPY pom.xml ./
 COPY src ./src
 
 # Throttle concurrent Maven Central downloads and retry transient HTTP 429s with exponential backoff
-RUN set -eu; \
-    attempt=1; \
-    max_attempts=4; \
-    delay=15; \
-    while :; do \
-      if mvn clean package -DskipTests -B \
+RUN delay=15; \
+    for attempt in 1 2 3 4 5; do \
+      if mvn clean package -DskipTests -B -U \
           -Dmaven.artifact.threads=2 \
           -Daether.connector.http.retryHandler.count=5; then \
-        break; \
+        exit 0; \
       fi; \
-      if [ "$attempt" -ge "$max_attempts" ]; then \
-        echo "Maven build failed after $max_attempts attempts." >&2; \
+      if [ "$attempt" -eq 5 ]; then \
+        echo "Maven build failed after 5 attempts." >&2; \
         exit 1; \
       fi; \
-      echo "Maven build attempt $attempt failed (possible HTTP 429); retrying in ${delay}s..."; \
+      echo "Maven build attempt $attempt failed; clearing cached .lastUpdated markers and retrying in ${delay}s..."; \
+      find /root/.m2/repository -name '*.lastUpdated' -delete 2>/dev/null || true; \
       sleep "$delay"; \
-      attempt=$((attempt + 1)); \
       delay=$((delay * 2)); \
     done
 
