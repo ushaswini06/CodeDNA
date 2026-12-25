@@ -6,24 +6,28 @@ import {
   Brain,
   CheckCircle2,
   Code2,
-  GitCommitHorizontal,
+  Compass,
   Layers,
   ListChecks,
+  Loader2,
   RefreshCw,
   ScanSearch,
+  Sparkles,
   Target,
 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import BlindSpotCard from '../components/blindspot/BlindSpotCard'
-import SolutionTimeline from '../components/blindspot/SolutionTimeline'
 import Badge from '../components/ui/Badge'
 import Button from '../components/ui/Button'
 import Card from '../components/ui/Card'
 import PageContainer from '../components/ui/PageContainer'
 import ProgressBar from '../components/ui/ProgressBar'
 import { useAuth } from '../context/AuthContext'
-import { DEMO_BLIND_SPOTS, DEMO_TIMELINE } from '../data/demoPreviewData'
+import {
+  getDnaProfile,
+  getMistakePatterns,
+  getRecommendations,
+} from '../services/aiService'
 import {
   getBookmarks,
   getProgressSummary,
@@ -36,19 +40,56 @@ const DIFFICULTY_TONE = {
   HARD: 'danger',
 }
 
+const PATTERN_STATUS_TONE = {
+  CONFIRMED_PATTERN: 'danger',
+  EMERGING: 'warning',
+  OBSERVED: 'neutral',
+  IMPROVING: 'blue',
+  MASTERED: 'success',
+}
+
+const CONFIDENCE_TONE = {
+  HIGH: 'danger',
+  MEDIUM: 'warning',
+  LOW: 'neutral',
+}
+
 function DashboardPage() {
   const { user } = useAuth()
   const [summary, setSummary] = useState(null)
   const [topics, setTopics] = useState([])
   const [bookmarks, setBookmarks] = useState([])
+  const [patterns, setPatterns] = useState([])
+  const [dnaProfile, setDnaProfile] = useState(null)
+
   const [isLoading, setIsLoading] = useState(true)
   const [errorMessage, setErrorMessage] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
+
+  const [recommendationsData, setRecommendationsData] = useState(null)
+  const [isLoadingRecs, setIsLoadingRecs] = useState(false)
+  const [recsError, setRecsError] = useState('')
 
   const handleRetry = useCallback(() => {
     setIsLoading(true)
     setErrorMessage('')
     setReloadKey((k) => k + 1)
+  }, [])
+
+  const loadRecommendations = useCallback(async () => {
+    setIsLoadingRecs(true)
+    setRecsError('')
+    try {
+      const data = await getRecommendations()
+      setRecommendationsData(data)
+    } catch (err) {
+      setRecsError(
+        err?.message ||
+          'AI recommendations are temporarily unavailable. Please retry.',
+      )
+    } finally {
+      setIsLoadingRecs(false)
+    }
   }, [])
 
   useEffect(() => {
@@ -59,19 +100,31 @@ function DashboardPage() {
       getProgressSummary(controller.signal),
       getTopics(controller.signal),
       getBookmarks({ page: 0, size: 5 }, controller.signal),
+      getMistakePatterns(controller.signal),
+      getDnaProfile(controller.signal),
     ])
-      .then(([summaryData, topicsData, bookmarksData]) => {
-        if (!active) return
-        setSummary(summaryData)
-        setTopics(Array.isArray(topicsData) ? topicsData : [])
-        setBookmarks(
-          Array.isArray(bookmarksData?.content) ? bookmarksData.content : [],
-        )
-      })
+      .then(
+        ([
+          summaryData,
+          topicsData,
+          bookmarksData,
+          patternsData,
+          dnaData,
+        ]) => {
+          if (!active) return
+          setSummary(summaryData)
+          setTopics(Array.isArray(topicsData) ? topicsData : [])
+          setBookmarks(
+            Array.isArray(bookmarksData?.content) ? bookmarksData.content : [],
+          )
+          setPatterns(Array.isArray(patternsData) ? patternsData : [])
+          setDnaProfile(dnaData)
+        },
+      )
       .catch((err) => {
         if (!active || err?.name === 'AbortError') return
         setErrorMessage(
-          err?.message || 'Unable to load dashboard progress from the API.',
+          err?.message || 'Unable to load dashboard data from the API.',
         )
       })
       .finally(() => {
@@ -127,16 +180,18 @@ function DashboardPage() {
     },
   ]
 
+  const recommendations = Array.isArray(recommendationsData?.recommendations)
+    ? recommendationsData.recommendations
+    : []
+
   return (
     <PageContainer
       wide
-      badge={<Badge tone="blue">Live Progress · Phase 2</Badge>}
+      badge={<Badge tone="blue">Live Progress &amp; Gemini AI</Badge>}
       title={
-        user?.fullName
-          ? `Welcome back, ${user.fullName}`
-          : 'Student Dashboard'
+        user?.fullName ? `Welcome back, ${user.fullName}` : 'Student Dashboard'
       }
-      description="Track your real DSA question progress, topic mastery, and saved bookmarks. AI Blind-Spot Detector & Timeline remain preview sample data until Phase 3–4."
+      description="Live DSA progress, topic mastery, evidence-based AI Blind-Spot Detection, and personalized Gemini recommendations."
       actions={
         <>
           <Button to="/practice" variant="secondary" size="sm">
@@ -158,11 +213,7 @@ function DashboardPage() {
               <AlertCircle className="h-4 w-4 shrink-0 text-rose-400" />
               <span>{errorMessage}</span>
             </div>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleRetry}
-            >
+            <Button variant="outline" size="sm" onClick={handleRetry}>
               <RefreshCw className="h-3.5 w-3.5" />
               Retry
             </Button>
@@ -202,7 +253,6 @@ function DashboardPage() {
 
       {/* Live Topic Progress & Bookmarks */}
       <div className="mt-6 grid gap-6 xl:grid-cols-12">
-        {/* Real Topic Progress (from GET /api/v1/topics) */}
         <Card className="xl:col-span-7">
           <div className="mb-4 flex items-center justify-between gap-3 border-b border-border pb-4">
             <div className="flex items-center gap-2.5">
@@ -267,7 +317,6 @@ function DashboardPage() {
           )}
         </Card>
 
-        {/* Live Bookmarked Questions (from GET /api/v1/bookmarks) */}
         <Card className="xl:col-span-5">
           <div className="mb-4 flex items-center justify-between gap-3 border-b border-border pb-4">
             <div className="flex items-center gap-2.5">
@@ -339,13 +388,11 @@ function DashboardPage() {
         </Card>
       </div>
 
-      {/* Preview Section: AI Blind-Spot Detector + Solution Evolution Timeline */}
+      {/* Live AI Blind-Spot Detector & Personalized Recommendations */}
       <div className="mt-8 grid gap-6 xl:grid-cols-12">
-        <section
-          aria-label="AI Blind-Spot Detector Preview"
-          className="space-y-4 xl:col-span-7"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-3">
+        {/* Live Blind-Spot Detector */}
+        <Card className="xl:col-span-7">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
             <div className="flex items-center gap-2.5">
               <span className="flex h-9 w-9 items-center justify-center rounded-lg border border-accent-purple/30 bg-accent-purple/10 text-purple-300">
                 <ScanSearch className="h-4 w-4" />
@@ -355,63 +402,198 @@ function DashboardPage() {
                   AI Blind-Spot Detector
                 </h2>
                 <p className="text-xs text-text-muted">
-                  Sample preview — activates after Judge0 & Gemini AI integration
+                  Evidence-gated recurring mistake patterns from your analyzed submissions
                 </p>
               </div>
             </div>
-            <Badge tone="neutral">Sample Preview</Badge>
+            <Badge tone="purple">Live Evidence</Badge>
           </div>
 
-          <div className="space-y-4">
-            {DEMO_BLIND_SPOTS.map((spot, idx) => (
-              <BlindSpotCard
-                key={spot.id}
-                spot={spot}
-                defaultExpanded={idx === 0}
-              />
-            ))}
+          {isLoading ? (
+            <div className="space-y-3">
+              {[1, 2].map((i) => (
+                <div
+                  key={i}
+                  className="h-24 animate-pulse rounded-xl border border-border bg-bg-base/50"
+                />
+              ))}
+            </div>
+          ) : patterns.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-border-strong bg-bg-base/40 p-6 text-center">
+              <Brain className="mx-auto mb-2 h-6 w-6 text-purple-300/80" />
+              <p className="text-sm font-medium text-text-primary">
+                No mistake patterns recorded yet
+              </p>
+              <p className="mt-1 text-xs text-text-muted">
+                Submit solutions in the Coding Workspace and click &quot;Analyze
+                Mistake&quot; on submissions to build evidence-based blind-spot
+                insights.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {patterns.map((pattern) => {
+                const isConfirmed = pattern.status === 'CONFIRMED_PATTERN'
+                return (
+                  <div
+                    key={pattern.id}
+                    className="rounded-xl border border-border bg-bg-base/60 p-4"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-semibold text-text-primary">
+                          {pattern.mistakeName}
+                        </span>
+                        <Badge tone="neutral">{pattern.mistakeCode}</Badge>
+                        <Badge tone="blue">{pattern.topicName}</Badge>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Badge
+                          tone={
+                            CONFIDENCE_TONE[pattern.confidenceLevel] || 'neutral'
+                          }
+                        >
+                          {pattern.confidenceLevel} confidence
+                        </Badge>
+                        <Badge
+                          tone={PATTERN_STATUS_TONE[pattern.status] || 'neutral'}
+                        >
+                          {pattern.status}
+                        </Badge>
+                      </div>
+                    </div>
+
+                    <div className="mt-2.5 flex flex-wrap items-center gap-4 font-mono text-[11px] text-text-secondary">
+                      <span>Occurrences: {pattern.occurrenceCount}</span>
+                      <span>
+                        Distinct questions: {pattern.distinctQuestionsCount}
+                      </span>
+                      <span>
+                        Clean streak: {pattern.consecutiveCleanAttempts}
+                      </span>
+                    </div>
+
+                    {!isConfirmed ? (
+                      <p className="mt-2 text-[11px] text-text-muted">
+                        Insufficient evidence for a confirmed blind spot yet
+                        (requires 3+ occurrences across 2+ distinct questions).
+                      </p>
+                    ) : null}
+                  </div>
+                )
+              })}
+            </div>
+          )}
+
+          {dnaProfile?.evidenceNotice ? (
+            <p className="mt-4 text-[11px] text-text-muted">
+              {dnaProfile.evidenceNotice}
+            </p>
+          ) : null}
+        </Card>
+
+        {/* Live Personalized Learning Recommendations */}
+        <Card className="xl:col-span-5">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-9 w-9 items-center justify-center rounded-lg border border-accent-blue/30 bg-accent-blue/10 text-blue-300">
+                <Compass className="h-4 w-4" />
+              </span>
+              <div>
+                <h2 className="text-base font-semibold text-text-primary">
+                  Personalized Recommendations
+                </h2>
+                <p className="text-xs text-text-muted">
+                  Gemini-guided practice roadmap
+                </p>
+              </div>
+            </div>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={loadRecommendations}
+              disabled={isLoadingRecs}
+            >
+              {isLoadingRecs ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Sparkles className="h-3.5 w-3.5 text-purple-300" />
+              )}
+              {isLoadingRecs ? 'Generating...' : 'Generate Plan'}
+            </Button>
           </div>
-        </section>
 
-        <div className="space-y-6 xl:col-span-5">
-          <Card>
-            <div className="mb-4 flex items-center justify-between gap-3 border-b border-border pb-4">
-              <div className="flex items-center gap-2.5">
-                <span className="flex h-9 w-9 items-center justify-center rounded-lg border border-accent-purple/30 bg-accent-purple/10 text-purple-300">
-                  <GitCommitHorizontal className="h-4 w-4" />
-                </span>
-                <div>
-                  <h2 className="text-base font-semibold text-text-primary">
-                    Solution Evolution Timeline
-                  </h2>
-                  <p className="text-xs text-text-muted">
-                    Sample preview — tracks mistake-to-mastery evidence
-                  </p>
-                </div>
-              </div>
-              <Badge tone="purple">Sample Preview</Badge>
+          {recsError ? (
+            <div
+              role="alert"
+              className="flex items-start gap-2 rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-200"
+            >
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+              <span>{recsError}</span>
             </div>
-
-            <SolutionTimeline steps={DEMO_TIMELINE} />
-          </Card>
-
-          <Card className="border-border-strong bg-surface-elevated/40">
-            <div className="flex items-start gap-3">
-              <Brain className="mt-0.5 h-5 w-5 shrink-0 text-blue-300" />
-              <div className="text-xs leading-relaxed text-text-secondary">
-                <p className="font-semibold text-text-primary">
-                  What is live vs. preview
-                </p>
-                <p className="mt-1">
-                  Summary metrics, topic progress, and bookmarks are fetched
-                  live from Spring Boot & PostgreSQL. AI Blind-Spot Detector and
-                  Solution Evolution Timeline use sample data until Judge0 and
-                  Gemini AI are connected.
-                </p>
-              </div>
+          ) : isLoadingRecs ? (
+            <div className="space-y-3">
+              {[1, 2, 3].map((i) => (
+                <div
+                  key={i}
+                  className="h-20 animate-pulse rounded-xl border border-border bg-bg-base/50"
+                />
+              ))}
             </div>
-          </Card>
-        </div>
+          ) : !recommendationsData ? (
+            <div className="rounded-xl border border-dashed border-border-strong bg-bg-base/40 p-6 text-center">
+              <Compass className="mx-auto mb-2 h-6 w-6 text-blue-300/80" />
+              <p className="text-sm font-medium text-text-primary">
+                Ready to generate your study plan
+              </p>
+              <p className="mt-1 text-xs text-text-muted">
+                Click &quot;Generate Plan&quot; to ask Gemini for prioritized
+                topic recommendations based on your live progress and patterns.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {recommendationsData.summary ? (
+                <p className="rounded-lg border border-border bg-surface-elevated/50 p-3 text-xs leading-relaxed text-text-secondary">
+                  {recommendationsData.summary}
+                </p>
+              ) : null}
+
+              {recommendations.length === 0 ? (
+                <p className="py-4 text-center text-xs text-text-muted">
+                  No specific recommendations returned.
+                </p>
+              ) : (
+                recommendations.map((rec, idx) => (
+                  <Link
+                    key={`${rec.topic_slug}-${idx}`}
+                    to={`/practice?topic=${encodeURIComponent(rec.topic_slug)}`}
+                    className="block rounded-xl border border-border bg-bg-base/60 p-3.5 transition-colors hover:border-border-strong hover:bg-surface-hover/50"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-sm font-semibold text-text-primary">
+                        #{rec.priority} · {rec.topic_slug}
+                      </span>
+                      <Badge
+                        tone={
+                          DIFFICULTY_TONE[rec.target_difficulty] || 'neutral'
+                        }
+                      >
+                        {rec.target_difficulty}
+                      </Badge>
+                    </div>
+                    <p className="mt-1.5 text-xs text-text-secondary">
+                      {rec.reason}
+                    </p>
+                    <p className="mt-1 text-[11px] text-blue-200">
+                      Focus: {rec.suggested_focus}
+                    </p>
+                  </Link>
+                ))
+              )}
+            </div>
+          )}
+        </Card>
       </div>
     </PageContainer>
   )

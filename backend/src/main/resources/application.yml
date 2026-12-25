@@ -43,6 +43,20 @@ codedna:
     # Disabled by default; set CODEDNA_ADMIN_ENABLED=true and env vars to provision an initial ADMIN safely.
     enabled: ${CODEDNA_ADMIN_ENABLED:false}
     username: ${CODEDNA_ADMIN_USERNAME:}
+  judge0:
+    base-url: ${JUDGE0_BASE_URL:http://localhost:2358}
+    api-key: ${JUDGE0_API_KEY:}
+    api-host: ${JUDGE0_API_HOST:}
+    connect-timeout-ms: ${JUDGE0_CONNECT_TIMEOUT_MS:5000}
+    read-timeout-ms: ${JUDGE0_READ_TIMEOUT_MS:15000}
+    max-source-bytes: ${JUDGE0_MAX_SOURCE_BYTES:65536}
+    max-custom-input-bytes: ${JUDGE0_MAX_CUSTOM_INPUT_BYTES:10240}
+    rate-limit-per-minute: ${JUDGE0_RATE_LIMIT_PER_MINUTE:15}
+  ai:
+    base-url: ${AI_SERVICE_URL:http://localhost:8000}
+    api-key: ${AI_SERVICE_API_KEY:}
+    connect-timeout-ms: ${AI_SERVICE_CONNECT_TIMEOUT_MS:5000}
+    read-timeout-ms: ${AI_SERVICE_READ_TIMEOUT_MS:25000}
     email: ${CODEDNA_ADMIN_EMAIL:}
     password: ${CODEDNA_ADMIN_PASSWORD:}
     full-name: ${CODEDNA_ADMIN_FULL_NAME:CodeDNA Administrator}
