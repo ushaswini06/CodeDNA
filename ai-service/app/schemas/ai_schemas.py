@@ -113,3 +113,53 @@ class RecommendationResponse(BaseModel):
     summary: str = Field(..., min_length=1, max_length=1000)
     recommendations: list[RecommendationItem] = Field(default_factory=list, max_length=5)
 
+
+SimulatedStatus = Literal[
+    "ACCEPTED",
+    "WRONG_ANSWER",
+    "COMPILATION_ERROR",
+    "RUNTIME_ERROR",
+    "TIME_LIMIT_EXCEEDED",
+]
+
+
+class SimulateSampleCase(BaseModel):
+    test_order: int = Field(..., ge=1, le=20)
+    input_data: str = Field(..., max_length=10240)
+    expected_output: str | None = Field(default=None, max_length=10240)
+
+
+class SimulateRunRequest(BaseModel):
+    question_title: str = Field(..., min_length=1, max_length=250)
+    question_description: str = Field(..., min_length=1, max_length=12000)
+    language: str = Field(..., min_length=1, max_length=30)
+    source_code: str = Field(..., min_length=1, max_length=65536)
+    sample_cases: list[SimulateSampleCase] = Field(default_factory=list, max_length=10)
+    custom_input: str | None = Field(default=None, max_length=10240)
+
+
+class SimulateSampleResult(BaseModel):
+    test_order: int = Field(..., ge=1, le=20)
+    status: Literal["PASSED", "FAILED", "COMPILATION_ERROR", "RUNTIME_ERROR", "TIME_LIMIT_EXCEEDED"]
+    input: str = Field(default="", max_length=10240)
+    expected_output: str | None = Field(default=None, max_length=10240)
+    simulated_output: str = Field(default="", max_length=10240)
+    explanation: str = Field(..., min_length=1, max_length=1000)
+
+
+class SimulateRunResponse(BaseModel):
+    simulated: bool = True
+    disclaimer: str = Field(
+        default="Gemini-generated simulated execution dry-run (not actual code compilation or runtime execution)."
+    )
+    overall_status: SimulatedStatus
+    passed_tests: int = Field(..., ge=0)
+    total_tests: int = Field(..., ge=0)
+    estimated_time_complexity: str = Field(..., min_length=1, max_length=120)
+    estimated_space_complexity: str = Field(..., min_length=1, max_length=120)
+    compile_or_syntax_issues: str | None = Field(default=None, max_length=4000)
+    explanation: str = Field(..., min_length=1, max_length=2500)
+    debugging_notes: list[str] = Field(default_factory=list, max_length=6)
+    suggested_fix: str | None = Field(default=None, max_length=2000)
+    sample_results: list[SimulateSampleResult] = Field(default_factory=list, max_length=10)
+

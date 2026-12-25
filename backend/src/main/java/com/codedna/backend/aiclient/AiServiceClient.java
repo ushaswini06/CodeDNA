@@ -8,6 +8,8 @@ import com.codedna.backend.aiclient.dto.AiInternalDtos.FastApiMistakeRequest;
 import com.codedna.backend.aiclient.dto.AiInternalDtos.FastApiMistakeResponse;
 import com.codedna.backend.aiclient.dto.AiInternalDtos.FastApiRecommendationRequest;
 import com.codedna.backend.aiclient.dto.AiInternalDtos.FastApiRecommendationResponse;
+import com.codedna.backend.aiclient.dto.AiInternalDtos.FastApiSimulateRunRequest;
+import com.codedna.backend.aiclient.dto.AiInternalDtos.FastApiSimulateRunResponse;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import org.slf4j.Logger;
@@ -67,6 +69,10 @@ public class AiServiceClient {
 
     public FastApiRecommendationResponse recommendPractice(FastApiRecommendationRequest request) {
         return post("/internal/ai/v1/recommendations", request, FastApiRecommendationResponse.class);
+    }
+
+    public FastApiSimulateRunResponse simulateRun(FastApiSimulateRunRequest request) {
+        return post("/internal/ai/v1/simulate-run", request, FastApiSimulateRunResponse.class);
     }
 
     private <T> T post(String uri, Object body, Class<T> responseType) {

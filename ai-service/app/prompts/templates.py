@@ -3,6 +3,7 @@ from app.schemas.ai_schemas import (
     HintRequest,
     MistakeAnalysisRequest,
     RecommendationRequest,
+    SimulateRunRequest,
 )
 
 SECURITY_SYSTEM_PREAMBLE = (
@@ -115,4 +116,45 @@ Topic Mastery:
 
 Mistake Pattern Summaries:
 {pattern_lines}"""
+
+
+def build_simulate_run_prompt(req: SimulateRunRequest) -> str:
+    if req.custom_input is not None and req.custom_input.strip() != "":
+        cases_block = (
+            "Custom Input Case #1:\n"
+            f"<untrusted_custom_input>\n{req.custom_input}\n</untrusted_custom_input>"
+        )
+        expected_total = 1
+    elif req.sample_cases:
+        cases_block = "\n\n".join(
+            f"Sample Case #{c.test_order}:\n"
+            f"Input: {c.input_data}\n"
+            f"Expected Output: {c.expected_output if c.expected_output is not None else 'N/A'}"
+            for c in req.sample_cases
+        )
+        expected_total = len(req.sample_cases)
+    else:
+        cases_block = "No sample cases provided; evaluate general correctness against the problem description."
+        expected_total = 0
+
+    return f"""Task: Perform a careful static dry-run (simulated execution trace) of the candidate's code.
+IMPORTANT: You are NOT actually compiling or executing this code. Set simulated=true and clearly state in the disclaimer and explanation that this is a Gemini-generated simulated dry-run.
+Support Java, Python, C, and C++ semantics accurately.
+Check for syntax/compile errors, logical bugs, edge cases, off-by-one errors, null/bounds issues, and time/space complexity.
+Provide debugging_notes and a concise suggested_fix if any issue is found, and trace each provided test case ({expected_total} total).
+
+Question Title: {req.question_title}
+Language: {req.language}
+
+<question_description>
+{req.question_description}
+</question_description>
+
+<sample_cases>
+{cases_block}
+</sample_cases>
+
+<untrusted_code>
+{req.source_code}
+</untrusted_code>"""
 

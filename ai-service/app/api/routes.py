@@ -8,6 +8,7 @@ from app.prompts.templates import (
     build_hint_prompt,
     build_mistake_analysis_prompt,
     build_recommendations_prompt,
+    build_simulate_run_prompt,
 )
 from app.schemas.ai_schemas import (
     CodeReviewRequest,
@@ -18,6 +19,8 @@ from app.schemas.ai_schemas import (
     MistakeAnalysisResponse,
     RecommendationRequest,
     RecommendationResponse,
+    SimulateRunRequest,
+    SimulateRunResponse,
 )
 from app.services.gemini_client import (
     GeminiClient,
@@ -120,6 +123,36 @@ async def recommend_practice(
             system_instruction=SECURITY_SYSTEM_PREAMBLE,
             prompt=build_recommendations_prompt(payload),
             response_schema=RecommendationResponse,
+        )
+    except GeminiUnavailableError as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
+    except GeminiOutputError as exc:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
+
+
+@router.post(
+    "/internal/ai/v1/simulate-run",
+    response_model=SimulateRunResponse,
+    dependencies=[Depends(verify_internal_api_key)],
+)
+async def simulate_run(
+    payload: SimulateRunRequest,
+    gemini: GeminiClient = Depends(get_gemini_client),
+) -> SimulateRunResponse:
+    try:
+        result = await gemini.generate_structured(
+            system_instruction=SECURITY_SYSTEM_PREAMBLE,
+            prompt=build_simulate_run_prompt(payload),
+            response_schema=SimulateRunResponse,
+        )
+        return result.model_copy(
+            update={
+                "simulated": True,
+                "disclaimer": (
+                    "Gemini-generated simulated execution dry-run "
+                    "(not actual code compilation or runtime execution)."
+                ),
+            }
         )
     except GeminiUnavailableError as exc:
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc

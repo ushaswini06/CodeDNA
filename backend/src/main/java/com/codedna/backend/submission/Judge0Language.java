@@ -8,6 +8,7 @@ import java.util.Locale;
 public enum Judge0Language {
     JAVA("java", 62),
     PYTHON("python", 71),
+    C("c", 50),
     CPP("cpp", 54),
     JAVASCRIPT("javascript", 63);
 
@@ -35,10 +36,11 @@ public enum Judge0Language {
         return switch (normalized) {
             case "java" -> JAVA;
             case "python", "python3", "py" -> PYTHON;
+            case "c" -> C;
             case "cpp", "c++" -> CPP;
             case "javascript", "js", "node" -> JAVASCRIPT;
             default -> throw new IllegalArgumentException(
-                    "Unsupported language: " + raw + ". Supported: java, python, cpp, javascript.");
+                    "Unsupported language: " + raw + ". Supported: java, python, c, cpp, javascript.");
         };
     }
 }

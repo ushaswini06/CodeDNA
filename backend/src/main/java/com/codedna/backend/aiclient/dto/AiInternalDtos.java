@@ -115,5 +115,48 @@ public final class AiInternalDtos {
             List<FastApiRecommendationItem> recommendations
     ) {
     }
+
+    public record FastApiSimulateSampleCase(
+            @JsonProperty("test_order") int testOrder,
+            @JsonProperty("input_data") String inputData,
+            @JsonProperty("expected_output") String expectedOutput
+    ) {
+    }
+
+    public record FastApiSimulateRunRequest(
+            @JsonProperty("question_title") String questionTitle,
+            @JsonProperty("question_description") String questionDescription,
+            String language,
+            @JsonProperty("source_code") String sourceCode,
+            @JsonProperty("sample_cases") List<FastApiSimulateSampleCase> sampleCases,
+            @JsonProperty("custom_input") String customInput
+    ) {
+    }
+
+    public record FastApiSimulateSampleResult(
+            @JsonProperty("test_order") int testOrder,
+            String status,
+            String input,
+            @JsonProperty("expected_output") String expectedOutput,
+            @JsonProperty("simulated_output") String simulatedOutput,
+            String explanation
+    ) {
+    }
+
+    public record FastApiSimulateRunResponse(
+            boolean simulated,
+            String disclaimer,
+            @JsonProperty("overall_status") String overallStatus,
+            @JsonProperty("passed_tests") int passedTests,
+            @JsonProperty("total_tests") int totalTests,
+            @JsonProperty("estimated_time_complexity") String estimatedTimeComplexity,
+            @JsonProperty("estimated_space_complexity") String estimatedSpaceComplexity,
+            @JsonProperty("compile_or_syntax_issues") String compileOrSyntaxIssues,
+            String explanation,
+            @JsonProperty("debugging_notes") List<String> debuggingNotes,
+            @JsonProperty("suggested_fix") String suggestedFix,
+            @JsonProperty("sample_results") List<FastApiSimulateSampleResult> sampleResults
+    ) {
+    }
 }
 

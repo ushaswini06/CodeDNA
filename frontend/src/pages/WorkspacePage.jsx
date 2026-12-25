@@ -4,9 +4,7 @@ import {
   ArrowLeft,
   Bookmark,
   CheckCircle2,
-  Clock,
   Code2,
-  Cpu,
   History,
   Lightbulb,
   Loader2,
@@ -18,7 +16,7 @@ import {
   Terminal,
   XCircle,
 } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import AiCodeReviewPanel from '../components/ai/AiCodeReviewPanel'
 import AiHintDrawer from '../components/ai/AiHintDrawer'
@@ -27,24 +25,23 @@ import Button from '../components/ui/Button'
 import Card from '../components/ui/Card'
 import PageContainer from '../components/ui/PageContainer'
 import { useAuth } from '../context/AuthContext'
-import { analyzeSubmissionMistake } from '../services/aiService'
+import {
+  analyzeSubmissionMistake,
+  evaluateSolution,
+  simulateRun,
+} from '../services/aiService'
 import {
   bookmarkQuestion,
   getQuestionBySlug,
   removeBookmark,
 } from '../services/questionService'
-import {
-  getQuestionSubmissions,
-  getSubmission,
-  runCode,
-  submitCode,
-} from '../services/submissionService'
+import { getQuestionSubmissions } from '../services/submissionService'
 
 const SUPPORTED_LANGUAGES = [
   { key: 'java', label: 'Java', monaco: 'java', fallback: 'class Solution {\n    // Write your solution here\n}\n' },
   { key: 'python', label: 'Python', monaco: 'python', fallback: 'class Solution:\n    pass\n' },
+  { key: 'c', label: 'C', monaco: 'c', fallback: '#include <stdio.h>\n#include <stdlib.h>\n\n// Write your solution here\n' },
   { key: 'cpp', label: 'C++', monaco: 'cpp', fallback: '#include <bits/stdc++.h>\nusing namespace std;\n\nclass Solution {\npublic:\n};\n' },
-  { key: 'javascript', label: 'JavaScript', monaco: 'javascript', fallback: '/**\n * Write your solution here\n */\n' },
 ]
 
 const DIFFICULTY_TONE = {
@@ -124,25 +121,7 @@ function WorkspacePage() {
   const [executionResult, setExecutionResult] = useState(null)
   const [executionError, setExecutionError] = useState('')
 
-  const pollTimerRef = useRef(null)
-  const pollAbortRef = useRef(null)
-
   const preferredLanguage = user?.preferredLanguage
-
-  const clearPolling = useCallback(() => {
-    if (pollTimerRef.current) {
-      window.clearTimeout(pollTimerRef.current)
-      pollTimerRef.current = null
-    }
-    if (pollAbortRef.current) {
-      pollAbortRef.current.abort()
-      pollAbortRef.current = null
-    }
-  }, [])
-
-  useEffect(() => {
-    return () => clearPolling()
-  }, [clearPolling])
 
   const handleRetry = useCallback(() => {
     setIsLoading(true)
@@ -249,7 +228,7 @@ function WorkspacePage() {
     setExecutionError('')
     setIsRunning(true)
     try {
-      const result = await runCode({
+      const result = await simulateRun({
         questionId: question.id,
         language: selectedLang,
         sourceCode,
@@ -257,7 +236,7 @@ function WorkspacePage() {
       })
       setExecutionResult({ kind: 'RUN', ...result })
     } catch (err) {
-      setExecutionError(err?.message || 'Failed to run code.')
+      setExecutionError(err?.message || 'Failed to simulate code run.')
     } finally {
       setIsRunning(false)
     }
@@ -268,83 +247,38 @@ function WorkspacePage() {
     const sourceCode = codeByLang[selectedLang] ?? ''
     if (!sourceCode.trim()) return
 
-    clearPolling()
     setExecutionError('')
     setIsSubmitting(true)
 
     try {
-      const initial = await submitCode({
+      const evaluated = await evaluateSolution({
         questionId: question.id,
         language: selectedLang,
         sourceCode,
       })
-      setExecutionResult({ kind: 'SUBMIT', ...initial })
+      setExecutionResult({ kind: 'SUBMIT', ...evaluated })
+      loadSubmissionHistory(question.id)
 
-      if (initial.status !== 'PENDING' && initial.status !== 'RUNNING') {
-        setIsSubmitting(false)
-        loadSubmissionHistory(question.id)
-        return
-      }
-
-      let attempts = 0
-      const maxAttempts = 20
-
-      const pollOnce = async () => {
-        attempts += 1
-        const controller = new AbortController()
-        pollAbortRef.current = controller
-
-        try {
-          const updated = await getSubmission(initial.id, controller.signal)
-          setExecutionResult({ kind: 'SUBMIT', ...updated })
-
-          const isStillRunning =
-            updated.status === 'PENDING' || updated.status === 'RUNNING'
-
-          if (!isStillRunning || attempts >= maxAttempts) {
-            setIsSubmitting(false)
-            loadSubmissionHistory(question.id)
-
-            if (updated.status && updated.status !== 'EXECUTION_UNAVAILABLE') {
-              setQuestion((prev) => {
-                if (!prev) return prev
-                const nextStatus =
-                  updated.status === 'ACCEPTED'
-                    ? 'SOLVED'
-                    : prev.status === 'SOLVED'
-                      ? 'SOLVED'
-                      : 'ATTEMPTED'
-                return {
-                  ...prev,
-                  status: nextStatus,
-                  attemptsCount: (prev.attemptsCount ?? 0) + 1,
-                  lastVerdict: updated.status,
-                }
-              })
-            }
-            return
+      if (evaluated.status && evaluated.status !== 'EXECUTION_UNAVAILABLE') {
+        setQuestion((prev) => {
+          if (!prev) return prev
+          const nextStatus =
+            evaluated.status === 'ACCEPTED'
+              ? 'SOLVED'
+              : prev.status === 'SOLVED'
+                ? 'SOLVED'
+                : 'ATTEMPTED'
+          return {
+            ...prev,
+            status: nextStatus,
+            attemptsCount: (prev.attemptsCount ?? 0) + 1,
+            lastVerdict: evaluated.status,
           }
-
-          pollTimerRef.current = window.setTimeout(
-            pollOnce,
-            updated.pollAfterMs || 1500,
-          )
-        } catch (err) {
-          if (err?.name !== 'AbortError') {
-            setExecutionError(
-              err?.message || 'Lost connection while polling submission.',
-            )
-            setIsSubmitting(false)
-          }
-        }
+        })
       }
-
-      pollTimerRef.current = window.setTimeout(
-        pollOnce,
-        initial.pollAfterMs || 1500,
-      )
     } catch (err) {
-      setExecutionError(err?.message || 'Failed to submit code.')
+      setExecutionError(err?.message || 'Failed to evaluate solution.')
+    } finally {
       setIsSubmitting(false)
     }
   }
@@ -857,11 +791,21 @@ function WorkspacePage() {
                 </div>
               ) : !executionResult ? (
                 <p className="font-mono text-xs text-text-muted">
-                  &gt; Click &quot;Run Code&quot; to test against sample cases,
-                  or &quot;Submit&quot; to evaluate all test cases via Judge0.
+                  &gt; Click &quot;Run Code&quot; for a Gemini-generated simulated
+                  dry-run on sample cases, or &quot;Submit&quot; for AI solution
+                  evaluation and adaptive mastery tracking.
                 </p>
               ) : (
                 <div className="space-y-4">
+                  <div className="flex items-start gap-2 rounded-lg border border-purple-500/30 bg-purple-500/10 px-3 py-2 text-xs text-purple-200">
+                    <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-purple-300" />
+                    <span>
+                      <strong>Gemini Simulated Execution (Not Actual Execution):</strong>{' '}
+                      {executionResult.disclaimer ||
+                        'This output and trace were generated by Google Gemini without compiling or running code in a sandbox.'}
+                    </span>
+                  </div>
+
                   <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-bg-base/70 p-3">
                     <div className="flex items-center gap-2.5">
                       <Badge
@@ -879,40 +823,64 @@ function WorkspacePage() {
                       </Badge>
                       <span className="font-mono text-xs text-text-primary">
                         {executionResult.passedTests}/
-                        {executionResult.totalTests} passed
+                        {executionResult.totalTests} simulated cases passed
                       </span>
                     </div>
 
-                    <div className="flex items-center gap-4 font-mono text-xs text-text-secondary">
-                      {executionResult.runtimeMs != null ? (
-                        <span className="inline-flex items-center gap-1">
-                          <Clock className="h-3.5 w-3.5 text-text-muted" />
-                          {executionResult.runtimeMs} ms
-                        </span>
+                    <div className="flex flex-wrap items-center gap-3 font-mono text-xs text-text-secondary">
+                      {executionResult.estimatedTimeComplexity ? (
+                        <span>Time: {executionResult.estimatedTimeComplexity}</span>
                       ) : null}
-                      {executionResult.memoryKb != null ? (
-                        <span className="inline-flex items-center gap-1">
-                          <Cpu className="h-3.5 w-3.5 text-text-muted" />
-                          {executionResult.memoryKb} KB
-                        </span>
+                      {executionResult.estimatedSpaceComplexity ? (
+                        <span>Space: {executionResult.estimatedSpaceComplexity}</span>
                       ) : null}
                     </div>
                   </div>
 
-                  {executionResult.message ? (
-                    <p className="text-xs text-text-secondary">
-                      {executionResult.message}
-                    </p>
+                  {executionResult.explanation ? (
+                    <div className="rounded-lg border border-border bg-bg-base/60 p-3">
+                      <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-text-muted">
+                        Simulated Execution Explanation
+                      </p>
+                      <p className="text-xs leading-relaxed text-text-secondary">
+                        {executionResult.explanation}
+                      </p>
+                    </div>
                   ) : null}
 
-                  {executionResult.compileOutput ? (
+                  {executionResult.compileOrSyntaxIssues ? (
                     <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-3">
                       <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-rose-300">
-                        Compiler Output
+                        Syntax / Compile Issues
                       </p>
                       <pre className="overflow-x-auto whitespace-pre-wrap font-mono text-xs text-rose-100">
-                        {executionResult.compileOutput}
+                        {executionResult.compileOrSyntaxIssues}
                       </pre>
+                    </div>
+                  ) : null}
+
+                  {Array.isArray(executionResult.debuggingNotes) &&
+                  executionResult.debuggingNotes.length > 0 ? (
+                    <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3">
+                      <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-amber-300">
+                        Debugging Notes
+                      </p>
+                      <ul className="list-disc space-y-1 pl-4 text-xs text-amber-100">
+                        {executionResult.debuggingNotes.map((note, idx) => (
+                          <li key={idx}>{note}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : null}
+
+                  {executionResult.suggestedFix ? (
+                    <div className="rounded-lg border border-blue-500/30 bg-blue-500/10 p-3">
+                      <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-blue-300">
+                        Suggested Correction
+                      </p>
+                      <p className="whitespace-pre-wrap text-xs text-blue-100">
+                        {executionResult.suggestedFix}
+                      </p>
                     </div>
                   ) : null}
 
@@ -920,7 +888,7 @@ function WorkspacePage() {
                   executionResult.sampleResults.length > 0 ? (
                     <div className="space-y-2">
                       <p className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
-                        Sample Test Results
+                        Simulated Sample Trace Results
                       </p>
                       {executionResult.sampleResults.map((res) => (
                         <div
@@ -945,15 +913,15 @@ function WorkspacePage() {
                               Expected: <span className="text-emerald-300">{res.expectedOutput}</span>
                             </p>
                           ) : null}
-                          {res.actualOutput != null ? (
+                          {res.simulatedOutput != null ? (
                             <p className="mt-0.5 text-text-muted">
-                              Actual: <span className="text-text-primary">{res.actualOutput}</span>
+                              Simulated Output: <span className="text-text-primary">{res.simulatedOutput}</span>
                             </p>
                           ) : null}
-                          {res.stderr ? (
-                            <pre className="mt-1.5 whitespace-pre-wrap text-rose-300">
-                              {res.stderr}
-                            </pre>
+                          {res.explanation ? (
+                            <p className="mt-1 font-sans text-text-secondary">
+                              {res.explanation}
+                            </p>
                           ) : null}
                         </div>
                       ))}

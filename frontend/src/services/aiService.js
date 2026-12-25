@@ -101,3 +101,37 @@ export function getRecommendations() {
   })
 }
 
+export function simulateRun({
+  questionId,
+  language,
+  sourceCode,
+  customInput = null,
+}) {
+  return apiRequest('/ai/simulate-run', {
+    method: 'POST',
+    body: {
+      questionId,
+      language,
+      sourceCode,
+      customInput,
+    },
+  })
+}
+
+export function evaluateSolution({
+  questionId,
+  language,
+  sourceCode,
+  approachNotes = null,
+}) {
+  return apiRequest('/ai/evaluate', {
+    method: 'POST',
+    body: {
+      questionId,
+      language,
+      sourceCode,
+      approachNotes,
+    },
+  })
+}
+

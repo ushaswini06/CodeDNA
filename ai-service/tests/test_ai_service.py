@@ -314,3 +314,66 @@ def test_invalid_payloads_return_422(client):
     )
     assert res2.status_code == 422
 
+
+def test_simulate_run_endpoint_valid_response(client):
+    mock_data = {
+        "simulated": False,
+        "disclaimer": "ignored",
+        "overall_status": "ACCEPTED",
+        "passed_tests": 1,
+        "total_tests": 1,
+        "estimated_time_complexity": "O(n)",
+        "estimated_space_complexity": "O(n)",
+        "compile_or_syntax_issues": None,
+        "explanation": "Simulated dry-run traces a hash map lookup returning [0, 1].",
+        "debugging_notes": [],
+        "suggested_fix": None,
+        "sample_results": [
+            {
+                "test_order": 1,
+                "status": "PASSED",
+                "input": "nums = [2,7,11,15], target = 9",
+                "expected_output": "[0, 1]",
+                "simulated_output": "[0, 1]",
+                "explanation": "2 + 7 == 9 at indices 0 and 1.",
+            }
+        ],
+    }
+    with patch("app.services.gemini_client.genai.Client", return_value=_mock_genai_response(mock_data)):
+        res = client.post(
+            "/internal/ai/v1/simulate-run",
+            json={
+                "question_title": "Two Sum",
+                "question_description": "Find two indices summing to target.",
+                "language": "c",
+                "source_code": "int* twoSum(int* nums, int numsSize, int target, int* returnSize) { return 0; }",
+                "sample_cases": [
+                    {
+                        "test_order": 1,
+                        "input_data": "nums = [2,7,11,15], target = 9",
+                        "expected_output": "[0, 1]",
+                    }
+                ],
+            },
+            headers=HEADERS,
+        )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["simulated"] is True
+    assert "simulated" in body["disclaimer"].lower()
+    assert body["overall_status"] == "ACCEPTED"
+    assert len(body["sample_results"]) == 1
+
+
+def test_simulate_run_requires_internal_api_key(client):
+    res = client.post(
+        "/internal/ai/v1/simulate-run",
+        json={
+            "question_title": "Two Sum",
+            "question_description": "Desc",
+            "language": "cpp",
+            "source_code": "int main() { return 0; }",
+        },
+    )
+    assert res.status_code == 401
+
