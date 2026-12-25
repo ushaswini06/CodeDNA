@@ -5,6 +5,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.codedna.backend.auth.JwtAuthenticationFilter;
+import com.codedna.backend.auth.JwtService;
+import com.codedna.backend.auth.UserRepository;
+import com.codedna.backend.config.RestAccessDeniedHandler;
+import com.codedna.backend.config.RestAuthenticationEntryPoint;
 import com.codedna.backend.config.SecurityConfig;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -16,7 +21,12 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 @WebMvcTest(HealthController.class)
-@Import(SecurityConfig.class)
+@Import({
+        SecurityConfig.class,
+        JwtAuthenticationFilter.class,
+        RestAuthenticationEntryPoint.class,
+        RestAccessDeniedHandler.class
+})
 class HealthControllerTest {
 
     @Autowired
@@ -24,6 +34,12 @@ class HealthControllerTest {
 
     @MockitoBean
     private JdbcTemplate jdbcTemplate;
+
+    @MockitoBean
+    private JwtService jwtService;
+
+    @MockitoBean
+    private UserRepository userRepository;
 
     @Test
     void healthEndpointReturnsUpWhenDatabaseResponds() throws Exception {
@@ -49,9 +65,9 @@ class HealthControllerTest {
     }
 
     @Test
-    void protectedEndpointRequiresAuthentication() throws Exception {
+    void protectedEndpointReturnsJson401WithoutToken() throws Exception {
         mockMvc.perform(get("/api/v1/questions"))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error").value("UNAUTHORIZED"));
     }
 }
-
