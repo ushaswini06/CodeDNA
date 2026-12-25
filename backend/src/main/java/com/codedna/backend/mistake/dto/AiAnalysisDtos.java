@@ -1,5 +1,6 @@
 package com.codedna.backend.mistake.dto;
 
+import com.codedna.backend.question.dto.QuestionSummaryResponse;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -71,11 +72,41 @@ public final class AiAnalysisDtos {
             int occurrenceCount,
             int distinctQuestionsCount,
             int consecutiveCleanAttempts,
+            int cleanStreakTarget,
             String confidenceLevel,
             String status,
             Instant firstSeenAt,
-            Instant lastSeenAt
+            Instant lastSeenAt,
+            List<QuestionSummaryResponse> recommendedQuestions
+    ) {
+    }
+
+    public record MistakeHistoryItemResponse(
+            UUID id,
+            UUID submissionId,
+            UUID questionId,
+            String questionTitle,
+            String questionSlug,
+            String topicSlug,
+            String topicName,
+            String mistakeCode,
+            String mistakeName,
+            String explanation,
+            String evidence,
+            double confidenceScore,
+            String remediationTip,
+            Instant createdAt
+    ) {
+    }
+
+    public record PatternTransitionResponse(
+            UUID id,
+            String fromStatus,
+            String toStatus,
+            String reason,
+            UUID triggerSubmissionId,
+            UUID triggerQuestionId,
+            Instant createdAt
     ) {
     }
 }
-

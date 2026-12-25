@@ -66,8 +66,33 @@ export function getMistakePatterns(signal) {
   return apiRequest('/mistakes/patterns', { signal })
 }
 
+export function getMistakeHistory(
+  { topicSlug, mistakeCode, page = 0, size = 5 } = {},
+  signal,
+) {
+  const qs = new URLSearchParams({
+    page: String(page),
+    size: String(size),
+  })
+  if (topicSlug) qs.set('topicSlug', topicSlug)
+  if (mistakeCode) qs.set('mistakeCode', mistakeCode)
+  return apiRequest(`/mistakes?${qs.toString()}`, { signal })
+}
+
+export function getPatternTransitions(patternId, signal) {
+  return apiRequest(
+    `/mistakes/patterns/${encodeURIComponent(patternId)}/transitions`,
+    { signal },
+  )
+}
+
 export function getDnaProfile(signal) {
   return apiRequest('/dna/profile', { signal })
+}
+
+export function getDnaHistory(range = '30d', signal) {
+  const qs = new URLSearchParams({ range })
+  return apiRequest(`/dna/history?${qs.toString()}`, { signal })
 }
 
 export function getRecommendations() {

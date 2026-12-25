@@ -2,6 +2,9 @@ package com.codedna.backend.submission;
 
 import com.codedna.backend.auth.UserPrincipal;
 import com.codedna.backend.common.ResourceNotFoundException;
+import com.codedna.backend.engine.SubmissionCompletedEvent;
+import com.codedna.backend.engine.SubmissionOutboxEvent;
+import com.codedna.backend.engine.SubmissionOutboxRepository;
 import com.codedna.backend.question.Question;
 import com.codedna.backend.question.QuestionProgressService;
 import com.codedna.backend.question.QuestionRepository;
@@ -23,6 +26,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -44,6 +48,8 @@ public class SubmissionService {
     private final Judge0Service judge0Service;
     private final ExecutionRateLimiter rateLimiter;
     private final Judge0Properties judge0Properties;
+    private final SubmissionOutboxRepository outboxRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     public SubmissionService(
             SubmissionRepository submissionRepository,
@@ -54,7 +60,9 @@ public class SubmissionService {
             QuestionProgressService questionProgressService,
             Judge0Service judge0Service,
             ExecutionRateLimiter rateLimiter,
-            Judge0Properties judge0Properties) {
+            Judge0Properties judge0Properties,
+            SubmissionOutboxRepository outboxRepository,
+            ApplicationEventPublisher eventPublisher) {
         this.submissionRepository = submissionRepository;
         this.testResultRepository = testResultRepository;
         this.questionRepository = questionRepository;
@@ -64,6 +72,8 @@ public class SubmissionService {
         this.judge0Service = judge0Service;
         this.rateLimiter = rateLimiter;
         this.judge0Properties = judge0Properties;
+        this.outboxRepository = outboxRepository;
+        this.eventPublisher = eventPublisher;
     }
 
     @Transactional(readOnly = true)
@@ -353,6 +363,18 @@ public class SubmissionService {
                         finalStatus.name(),
                         finalStatus == SubmissionStatus.ACCEPTED);
                 submission.setProgressRecorded(true);
+
+                if (outboxRepository.findBySubmissionId(submission.getId()).isEmpty()) {
+                    SubmissionOutboxEvent outbox = new SubmissionOutboxEvent();
+                    outbox.setId(UUID.randomUUID());
+                    outbox.setSubmissionId(submission.getId());
+                    outbox.setUserId(principal.id());
+                    outbox.setStatus("PENDING");
+                    outbox.setNextAttemptAt(Instant.now());
+                    outboxRepository.save(outbox);
+                    eventPublisher.publishEvent(
+                            new SubmissionCompletedEvent(submission.getId(), principal.id()));
+                }
             }
         }
 

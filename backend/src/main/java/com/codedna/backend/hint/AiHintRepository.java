@@ -12,5 +12,7 @@ public interface AiHintRepository extends JpaRepository<AiHint, UUID> {
 
     List<AiHint> findByUserIdAndQuestionIdOrderByHintLevelAsc(
             UUID userId, UUID questionId);
+
+    List<AiHint> findByUserId(UUID userId);
 }
 

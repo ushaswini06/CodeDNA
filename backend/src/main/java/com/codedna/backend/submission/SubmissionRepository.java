@@ -1,5 +1,6 @@
 package com.codedna.backend.submission;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
@@ -12,5 +13,7 @@ public interface SubmissionRepository extends JpaRepository<Submission, UUID> {
 
     Page<Submission> findByUserIdAndQuestionIdOrderBySubmittedAtDesc(
             UUID userId, UUID questionId, Pageable pageable);
+
+    List<Submission> findByUserIdOrderBySubmittedAtAsc(UUID userId);
 }
 

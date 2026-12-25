@@ -5,8 +5,11 @@ import {
   Bookmark,
   Brain,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Code2,
   Compass,
+  GitCommitHorizontal,
   Layers,
   ListChecks,
   Loader2,
@@ -20,12 +23,15 @@ import { Link } from 'react-router-dom'
 import Badge from '../components/ui/Badge'
 import Button from '../components/ui/Button'
 import Card from '../components/ui/Card'
+import { ConfidenceIndicator } from '../components/ui/ConfidenceBadge'
 import PageContainer from '../components/ui/PageContainer'
 import ProgressBar from '../components/ui/ProgressBar'
 import { useAuth } from '../context/AuthContext'
 import {
   getDnaProfile,
+  getMistakeHistory,
   getMistakePatterns,
+  getPatternTransitions,
   getRecommendations,
 } from '../services/aiService'
 import {
@@ -54,6 +60,17 @@ const CONFIDENCE_TONE = {
   LOW: 'neutral',
 }
 
+const DIMENSION_META = [
+  { key: 'edgeCaseAwareness', label: 'Edge-Case Awareness', tone: 'purple' },
+  { key: 'timeComplexity', label: 'Time Complexity', tone: 'blue' },
+  {
+    key: 'debuggingConsistency',
+    label: 'Debugging Consistency',
+    tone: 'purple',
+  },
+  { key: 'hintIndependence', label: 'Hint Independence', tone: 'blue' },
+]
+
 function DashboardPage() {
   const { user } = useAuth()
   const [summary, setSummary] = useState(null)
@@ -61,6 +78,10 @@ function DashboardPage() {
   const [bookmarks, setBookmarks] = useState([])
   const [patterns, setPatterns] = useState([])
   const [dnaProfile, setDnaProfile] = useState(null)
+  const [mistakeHistory, setMistakeHistory] = useState([])
+
+  const [transitionsByPattern, setTransitionsByPattern] = useState({})
+  const [expandedPatternId, setExpandedPatternId] = useState(null)
 
   const [isLoading, setIsLoading] = useState(true)
   const [errorMessage, setErrorMessage] = useState('')
@@ -92,6 +113,25 @@ function DashboardPage() {
     }
   }, [])
 
+  async function handleToggleTransitions(patternId) {
+    if (expandedPatternId === patternId) {
+      setExpandedPatternId(null)
+      return
+    }
+    setExpandedPatternId(patternId)
+    if (!transitionsByPattern[patternId]) {
+      try {
+        const list = await getPatternTransitions(patternId)
+        setTransitionsByPattern((prev) => ({
+          ...prev,
+          [patternId]: Array.isArray(list) ? list : [],
+        }))
+      } catch {
+        setTransitionsByPattern((prev) => ({ ...prev, [patternId]: [] }))
+      }
+    }
+  }
+
   useEffect(() => {
     const controller = new AbortController()
     let active = true
@@ -102,6 +142,7 @@ function DashboardPage() {
       getBookmarks({ page: 0, size: 5 }, controller.signal),
       getMistakePatterns(controller.signal),
       getDnaProfile(controller.signal),
+      getMistakeHistory({ page: 0, size: 5 }, controller.signal),
     ])
       .then(
         ([
@@ -110,6 +151,7 @@ function DashboardPage() {
           bookmarksData,
           patternsData,
           dnaData,
+          historyData,
         ]) => {
           if (!active) return
           setSummary(summaryData)
@@ -119,6 +161,9 @@ function DashboardPage() {
           )
           setPatterns(Array.isArray(patternsData) ? patternsData : [])
           setDnaProfile(dnaData)
+          setMistakeHistory(
+            Array.isArray(historyData?.content) ? historyData.content : [],
+          )
         },
       )
       .catch((err) => {
@@ -184,14 +229,16 @@ function DashboardPage() {
     ? recommendationsData.recommendations
     : []
 
+  const dimensions = dnaProfile?.dimensions || {}
+
   return (
     <PageContainer
       wide
-      badge={<Badge tone="blue">Live Progress &amp; Gemini AI</Badge>}
+      badge={<Badge tone="blue">Adaptive Mistake-to-Mastery Engine</Badge>}
       title={
         user?.fullName ? `Welcome back, ${user.fullName}` : 'Student Dashboard'
       }
-      description="Live DSA progress, topic mastery, evidence-based AI Blind-Spot Detection, and personalized Gemini recommendations."
+      description="Evidence-gated Problem-Solving DNA, recurring blind-spot mastery tracking, and personalized Gemini recommendations."
       actions={
         <>
           <Button to="/practice" variant="secondary" size="sm">
@@ -251,8 +298,90 @@ function DashboardPage() {
         ))}
       </section>
 
-      {/* Live Topic Progress & Bookmarks */}
+      {/* Problem-Solving DNA Dimensions & Topic Mastery */}
       <div className="mt-6 grid gap-6 xl:grid-cols-12">
+        <Card className="xl:col-span-5">
+          <div className="mb-4 flex items-center justify-between gap-3 border-b border-border pb-4">
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-9 w-9 items-center justify-center rounded-lg border border-accent-purple/30 bg-accent-purple/10 text-purple-300">
+                <Brain className="h-4 w-4" />
+              </span>
+              <div>
+                <h2 className="text-base font-semibold text-text-primary">
+                  Problem-Solving DNA
+                </h2>
+                <p className="text-xs text-text-muted">
+                  Deterministic scores gated by sample confidence
+                </p>
+              </div>
+            </div>
+            <span className="font-mono text-sm font-bold text-text-primary">
+              {dnaProfile?.overallScore != null
+                ? `${dnaProfile.overallScore}%`
+                : 'Provisional'}
+            </span>
+          </div>
+
+          {isLoading ? (
+            <div className="space-y-3">
+              {[1, 2, 3, 4].map((i) => (
+                <div
+                  key={i}
+                  className="h-16 animate-pulse rounded-xl border border-border bg-bg-base/50"
+                />
+              ))}
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {DIMENSION_META.map(({ key, label, tone }) => {
+                const dim = dimensions[key]
+                const score = dim?.score
+                const confidence = dim?.confidence || 'LOW'
+                const sampleSize = dim?.sampleSize ?? 0
+                const isLow = confidence === 'LOW'
+
+                return (
+                  <div
+                    key={key}
+                    className="rounded-xl border border-border bg-bg-base/60 p-3"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-text-primary">
+                        {label}
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <ConfidenceIndicator level={confidence} />
+                        <span className="w-10 text-right font-mono text-xs font-bold text-text-primary">
+                          {score != null ? `${score}%` : '—'}
+                        </span>
+                      </div>
+                    </div>
+                    <ProgressBar
+                      value={score ?? 0}
+                      tone={tone}
+                      className="mt-2"
+                    />
+                    <p className="mt-1.5 text-[11px] text-text-muted">
+                      Evidence: {sampleSize}{' '}
+                      {key.includes('edge') || key.includes('time')
+                        ? 'submissions'
+                        : 'questions'}
+                      {isLow ? ' · Needs 3+ for MEDIUM confidence' : ''}
+                    </p>
+                  </div>
+                )
+              })}
+
+              {dnaProfile?.evidenceNotice ? (
+                <p className="pt-1 text-[11px] text-text-muted">
+                  {dnaProfile.evidenceNotice}
+                </p>
+              ) : null}
+            </div>
+          )}
+        </Card>
+
+        {/* Topic Mastery & Bookmarks */}
         <Card className="xl:col-span-7">
           <div className="mb-4 flex items-center justify-between gap-3 border-b border-border pb-4">
             <div className="flex items-center gap-2.5">
@@ -285,7 +414,7 @@ function DashboardPage() {
               No topics available yet.
             </p>
           ) : (
-            <div className="space-y-3">
+            <div className="grid gap-3 sm:grid-cols-2">
               {topics.map((topic) => {
                 const total = topic.questionCount ?? 0
                 const solved = topic.solvedCount ?? 0
@@ -298,11 +427,11 @@ function DashboardPage() {
                     className="block rounded-xl border border-border bg-bg-base/60 p-3.5 transition-colors hover:border-border-strong hover:bg-surface-hover/50"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-sm font-semibold text-text-primary">
+                      <span className="truncate text-sm font-semibold text-text-primary">
                         {topic.name}
                       </span>
                       <span className="font-mono text-xs text-text-secondary">
-                        {solved} / {total} solved ({pct}%)
+                        {solved}/{total}
                       </span>
                     </div>
                     <ProgressBar
@@ -315,82 +444,48 @@ function DashboardPage() {
               })}
             </div>
           )}
-        </Card>
 
-        <Card className="xl:col-span-5">
-          <div className="mb-4 flex items-center justify-between gap-3 border-b border-border pb-4">
-            <div className="flex items-center gap-2.5">
-              <span className="flex h-9 w-9 items-center justify-center rounded-lg border border-accent-purple/30 bg-accent-purple/10 text-purple-300">
-                <Bookmark className="h-4 w-4" />
+          {/* Bookmarks quick list */}
+          <div className="mt-6 border-t border-border pt-4">
+            <div className="mb-3 flex items-center justify-between">
+              <span className="text-xs font-semibold uppercase tracking-wider text-text-muted">
+                Bookmarked Questions
               </span>
-              <div>
-                <h2 className="text-base font-semibold text-text-primary">
-                  Bookmarked Questions
-                </h2>
-                <p className="text-xs text-text-muted">
-                  Quick jump to saved problems
-                </p>
-              </div>
+              <Link
+                to="/practice?bookmarked=true"
+                className="text-xs font-medium text-purple-300 hover:underline"
+              >
+                View all
+              </Link>
             </div>
-            <Link
-              to="/practice?bookmarked=true"
-              className="text-xs font-medium text-purple-300 hover:underline"
-            >
-              View all
-            </Link>
-          </div>
-
-          {isLoading ? (
-            <div className="space-y-3">
-              {[1, 2, 3].map((item) => (
-                <div
-                  key={item}
-                  className="h-14 animate-pulse rounded-xl border border-border bg-bg-base/50"
-                />
-              ))}
-            </div>
-          ) : bookmarks.length === 0 ? (
-            <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border-strong bg-bg-base/40 p-6 text-center">
-              <Bookmark className="mb-2 h-6 w-6 text-text-muted" />
-              <p className="text-sm font-medium text-text-primary">
-                No bookmarked questions yet
+            {bookmarks.length === 0 ? (
+              <p className="text-xs text-text-muted">
+                No bookmarked questions yet.
               </p>
-              <p className="mt-1 text-xs text-text-muted">
-                Save problems in DSA Practice to revisit them here.
-              </p>
-              <Button to="/practice" variant="outline" size="sm" className="mt-4">
-                Browse Questions
-              </Button>
-            </div>
-          ) : (
-            <div className="space-y-2.5">
-              {bookmarks.map((q) => (
-                <Link
-                  key={q.id}
-                  to={`/workspace/${q.slug}`}
-                  className="flex items-center justify-between gap-3 rounded-xl border border-border bg-bg-base/60 px-3.5 py-2.5 transition-colors hover:border-border-strong hover:bg-surface-hover/50"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-text-primary">
+            ) : (
+              <div className="grid gap-2 sm:grid-cols-2">
+                {bookmarks.slice(0, 4).map((q) => (
+                  <Link
+                    key={q.id}
+                    to={`/workspace/${q.slug}`}
+                    className="flex items-center justify-between gap-2 rounded-lg border border-border bg-bg-base/60 px-3 py-2 text-xs transition-colors hover:border-border-strong"
+                  >
+                    <span className="truncate font-medium text-text-primary">
                       {q.title}
-                    </p>
-                    <p className="mt-0.5 text-[11px] text-text-muted">
-                      {q.status} · {q.attemptsCount ?? 0} attempts
-                    </p>
-                  </div>
-                  <Badge tone={DIFFICULTY_TONE[q.difficulty] || 'neutral'}>
-                    {q.difficulty}
-                  </Badge>
-                </Link>
-              ))}
-            </div>
-          )}
+                    </span>
+                    <Badge tone={DIFFICULTY_TONE[q.difficulty] || 'neutral'}>
+                      {q.difficulty}
+                    </Badge>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </div>
         </Card>
       </div>
 
       {/* Live AI Blind-Spot Detector & Personalized Recommendations */}
       <div className="mt-8 grid gap-6 xl:grid-cols-12">
-        {/* Live Blind-Spot Detector */}
         <Card className="xl:col-span-7">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
             <div className="flex items-center gap-2.5">
@@ -399,10 +494,10 @@ function DashboardPage() {
               </span>
               <div>
                 <h2 className="text-base font-semibold text-text-primary">
-                  AI Blind-Spot Detector
+                  AI Blind-Spot Detector &amp; Mastery Tracker
                 </h2>
                 <p className="text-xs text-text-muted">
-                  Evidence-gated recurring mistake patterns from your analyzed submissions
+                  3 distinct relevant clean solves after last occurrence = MASTERED
                 </p>
               </div>
             </div>
@@ -425,15 +520,25 @@ function DashboardPage() {
                 No mistake patterns recorded yet
               </p>
               <p className="mt-1 text-xs text-text-muted">
-                Submit solutions in the Coding Workspace and click &quot;Analyze
-                Mistake&quot; on submissions to build evidence-based blind-spot
-                insights.
+                Completed submissions automatically feed the adaptive outbox to
+                detect patterns and track clean-streak mastery.
               </p>
             </div>
           ) : (
             <div className="space-y-3">
               {patterns.map((pattern) => {
                 const isConfirmed = pattern.status === 'CONFIRMED_PATTERN'
+                const streakTarget = pattern.cleanStreakTarget || 3
+                const streakPct = Math.min(
+                  100,
+                  Math.round(
+                    ((pattern.consecutiveCleanAttempts ?? 0) / streakTarget) *
+                      100,
+                  ),
+                )
+                const isExpanded = expandedPatternId === pattern.id
+                const transitions = transitionsByPattern[pattern.id] || []
+
                 return (
                   <div
                     key={pattern.id}
@@ -469,102 +574,154 @@ function DashboardPage() {
                         Distinct questions: {pattern.distinctQuestionsCount}
                       </span>
                       <span>
-                        Clean streak: {pattern.consecutiveCleanAttempts}
+                        Clean streak: {pattern.consecutiveCleanAttempts}/
+                        {streakTarget}
                       </span>
                     </div>
 
-                    {!isConfirmed ? (
+                    <ProgressBar
+                      value={streakPct}
+                      tone={pattern.status === 'MASTERED' ? 'blue' : 'purple'}
+                      className="mt-2.5"
+                    />
+
+                    {!isConfirmed &&
+                    pattern.status !== 'IMPROVING' &&
+                    pattern.status !== 'MASTERED' ? (
                       <p className="mt-2 text-[11px] text-text-muted">
-                        Insufficient evidence for a confirmed blind spot yet
-                        (requires 3+ occurrences across 2+ distinct questions).
+                        Provisional observation — requires 3+ occurrences across
+                        2+ distinct questions to confirm a recurring blind spot.
                       </p>
+                    ) : null}
+
+                    {Array.isArray(pattern.recommendedQuestions) &&
+                    pattern.recommendedQuestions.length > 0 ? (
+                      <div className="mt-3 flex flex-wrap items-center gap-2">
+                        <span className="text-[11px] text-text-muted">
+                          Practice next:
+                        </span>
+                        {pattern.recommendedQuestions.map((rq) => (
+                          <Link
+                            key={rq.id}
+                            to={`/workspace/${rq.slug}`}
+                            className="rounded-md border border-border bg-surface px-2.5 py-1 text-[11px] font-medium text-purple-200 hover:border-accent-purple"
+                          >
+                            {rq.title}
+                          </Link>
+                        ))}
+                      </div>
+                    ) : null}
+
+                    <button
+                      type="button"
+                      onClick={() => handleToggleTransitions(pattern.id)}
+                      className="mt-3 inline-flex items-center gap-1 text-[11px] font-medium text-blue-300 hover:underline"
+                    >
+                      {isExpanded ? (
+                        <ChevronUp className="h-3.5 w-3.5" />
+                      ) : (
+                        <ChevronDown className="h-3.5 w-3.5" />
+                      )}
+                      {isExpanded
+                        ? 'Hide evidence transitions'
+                        : 'View evidence transitions'}
+                    </button>
+
+                    {isExpanded ? (
+                      <div className="mt-2 space-y-1.5 border-t border-border pt-2.5 text-[11px]">
+                        {transitions.length === 0 ? (
+                          <p className="text-text-muted">
+                            No transition records yet.
+                          </p>
+                        ) : (
+                          transitions.map((tr) => (
+                            <div
+                              key={tr.id}
+                              className="rounded border border-border bg-surface-elevated/50 px-2.5 py-1.5"
+                            >
+                              <span className="font-mono text-purple-200">
+                                {tr.fromStatus} → {tr.toStatus}
+                              </span>
+                              <p className="mt-0.5 text-text-secondary">
+                                {tr.reason}
+                              </p>
+                            </div>
+                          ))
+                        )}
+                      </div>
                     ) : null}
                   </div>
                 )
               })}
             </div>
           )}
-
-          {dnaProfile?.evidenceNotice ? (
-            <p className="mt-4 text-[11px] text-text-muted">
-              {dnaProfile.evidenceNotice}
-            </p>
-          ) : null}
         </Card>
 
-        {/* Live Personalized Learning Recommendations */}
-        <Card className="xl:col-span-5">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
-            <div className="flex items-center gap-2.5">
-              <span className="flex h-9 w-9 items-center justify-center rounded-lg border border-accent-blue/30 bg-accent-blue/10 text-blue-300">
-                <Compass className="h-4 w-4" />
-              </span>
-              <div>
-                <h2 className="text-base font-semibold text-text-primary">
-                  Personalized Recommendations
-                </h2>
+        {/* Right Column: Personalized Recommendations + Recent Mistake Evolution */}
+        <div className="space-y-6 xl:col-span-5">
+          <Card>
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-9 w-9 items-center justify-center rounded-lg border border-accent-blue/30 bg-accent-blue/10 text-blue-300">
+                  <Compass className="h-4 w-4" />
+                </span>
+                <div>
+                  <h2 className="text-base font-semibold text-text-primary">
+                    Personalized Recommendations
+                  </h2>
+                  <p className="text-xs text-text-muted">
+                    Gemini-guided practice roadmap
+                  </p>
+                </div>
+              </div>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={loadRecommendations}
+                disabled={isLoadingRecs}
+              >
+                {isLoadingRecs ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Sparkles className="h-3.5 w-3.5 text-purple-300" />
+                )}
+                {isLoadingRecs ? 'Generating...' : 'Generate Plan'}
+              </Button>
+            </div>
+
+            {recsError ? (
+              <div
+                role="alert"
+                className="flex items-start gap-2 rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-200"
+              >
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+                <span>{recsError}</span>
+              </div>
+            ) : isLoadingRecs ? (
+              <div className="space-y-3">
+                {[1, 2].map((i) => (
+                  <div
+                    key={i}
+                    className="h-20 animate-pulse rounded-xl border border-border bg-bg-base/50"
+                  />
+                ))}
+              </div>
+            ) : !recommendationsData ? (
+              <div className="rounded-xl border border-dashed border-border-strong bg-bg-base/40 p-5 text-center">
                 <p className="text-xs text-text-muted">
-                  Gemini-guided practice roadmap
+                  Click &quot;Generate Plan&quot; to ask Gemini for prioritized
+                  practice recommendations from your live mastery state.
                 </p>
               </div>
-            </div>
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={loadRecommendations}
-              disabled={isLoadingRecs}
-            >
-              {isLoadingRecs ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Sparkles className="h-3.5 w-3.5 text-purple-300" />
-              )}
-              {isLoadingRecs ? 'Generating...' : 'Generate Plan'}
-            </Button>
-          </div>
+            ) : (
+              <div className="space-y-3">
+                {recommendationsData.summary ? (
+                  <p className="rounded-lg border border-border bg-surface-elevated/50 p-3 text-xs leading-relaxed text-text-secondary">
+                    {recommendationsData.summary}
+                  </p>
+                ) : null}
 
-          {recsError ? (
-            <div
-              role="alert"
-              className="flex items-start gap-2 rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-200"
-            >
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
-              <span>{recsError}</span>
-            </div>
-          ) : isLoadingRecs ? (
-            <div className="space-y-3">
-              {[1, 2, 3].map((i) => (
-                <div
-                  key={i}
-                  className="h-20 animate-pulse rounded-xl border border-border bg-bg-base/50"
-                />
-              ))}
-            </div>
-          ) : !recommendationsData ? (
-            <div className="rounded-xl border border-dashed border-border-strong bg-bg-base/40 p-6 text-center">
-              <Compass className="mx-auto mb-2 h-6 w-6 text-blue-300/80" />
-              <p className="text-sm font-medium text-text-primary">
-                Ready to generate your study plan
-              </p>
-              <p className="mt-1 text-xs text-text-muted">
-                Click &quot;Generate Plan&quot; to ask Gemini for prioritized
-                topic recommendations based on your live progress and patterns.
-              </p>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {recommendationsData.summary ? (
-                <p className="rounded-lg border border-border bg-surface-elevated/50 p-3 text-xs leading-relaxed text-text-secondary">
-                  {recommendationsData.summary}
-                </p>
-              ) : null}
-
-              {recommendations.length === 0 ? (
-                <p className="py-4 text-center text-xs text-text-muted">
-                  No specific recommendations returned.
-                </p>
-              ) : (
-                recommendations.map((rec, idx) => (
+                {recommendations.map((rec, idx) => (
                   <Link
                     key={`${rec.topic_slug}-${idx}`}
                     to={`/practice?topic=${encodeURIComponent(rec.topic_slug)}`}
@@ -589,11 +746,59 @@ function DashboardPage() {
                       Focus: {rec.suggested_focus}
                     </p>
                   </Link>
-                ))
-              )}
+                ))}
+              </div>
+            )}
+          </Card>
+
+          {/* Solution Evolution / Recent Mistake Events */}
+          <Card>
+            <div className="mb-4 flex items-center justify-between gap-3 border-b border-border pb-4">
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-9 w-9 items-center justify-center rounded-lg border border-accent-purple/30 bg-accent-purple/10 text-purple-300">
+                  <GitCommitHorizontal className="h-4 w-4" />
+                </span>
+                <div>
+                  <h2 className="text-base font-semibold text-text-primary">
+                    Solution &amp; Mistake Evolution
+                  </h2>
+                  <p className="text-xs text-text-muted">
+                    Recent analyzed submission events
+                  </p>
+                </div>
+              </div>
+              <Badge tone="neutral">Live History</Badge>
             </div>
-          )}
-        </Card>
+
+            {mistakeHistory.length === 0 ? (
+              <p className="py-4 text-center text-xs text-text-muted">
+                No analyzed mistake events yet.
+              </p>
+            ) : (
+              <div className="space-y-2.5">
+                {mistakeHistory.map((item) => (
+                  <div
+                    key={item.id}
+                    className="rounded-xl border border-border bg-bg-base/60 p-3 text-xs"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <Link
+                        to={`/workspace/${item.questionSlug}`}
+                        className="truncate font-semibold text-text-primary hover:text-purple-300"
+                      >
+                        {item.questionTitle}
+                      </Link>
+                      <Badge tone="purple">{item.mistakeCode}</Badge>
+                    </div>
+                    <p className="mt-1 text-text-secondary">
+                      {item.explanation}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+        </div>
       </div>
     </PageContainer>
   )

@@ -14,6 +14,7 @@ import com.codedna.backend.auth.Role;
 import com.codedna.backend.auth.UserPrincipal;
 import com.codedna.backend.common.RateLimitExceededException;
 import com.codedna.backend.common.ResourceNotFoundException;
+import com.codedna.backend.engine.SubmissionOutboxRepository;
 import com.codedna.backend.question.Question;
 import com.codedna.backend.question.QuestionProgressService;
 import com.codedna.backend.question.QuestionRepository;
@@ -36,6 +37,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
 @ExtendWith(MockitoExtension.class)
 class SubmissionServiceTest {
@@ -54,6 +56,10 @@ class SubmissionServiceTest {
     private QuestionProgressService questionProgressService;
     @Mock
     private Judge0Service judge0Service;
+    @Mock
+    private SubmissionOutboxRepository outboxRepository;
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
 
     private SubmissionService submissionService;
     private UserPrincipal userPrincipal;
@@ -77,7 +83,9 @@ class SubmissionServiceTest {
                 questionProgressService,
                 judge0Service,
                 rateLimiter,
-                props);
+                props,
+                outboxRepository,
+                eventPublisher);
 
         userPrincipal = new UserPrincipal(UUID.randomUUID(), "student@test.com", Role.USER);
 
