@@ -67,8 +67,3 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
 
-      - name: Trigger Render deploy hook (if configured)
-        if: ${{ secrets.RENDER_DEPLOY_HOOK_URL != '' }}
-        working-directory: .
-        run: curl -fsS -X POST "${{ secrets.RENDER_DEPLOY_HOOK_URL }}"
-
